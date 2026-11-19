@@ -85,9 +85,7 @@ public class DriveConstants {
   public static final DCMotor turnGearbox = DCMotor.getNEO(1);
 
   // Turn encoder configuration
-  public static final boolean turnEncoderInverted = true;
-  public static final double turnEncoderPositionFactor = 2 * Math.PI; // Rotations -> Radians
-  public static final double turnEncoderVelocityFactor = (2 * Math.PI) / 60.0; // RPM -> Rad/Sec
+  public static final boolean turnEncoderInverted = false;
 
   // Turn PID configuration
   public static final double turnKp = 2.0;

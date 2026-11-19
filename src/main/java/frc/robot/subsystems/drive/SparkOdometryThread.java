@@ -15,18 +15,20 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 
 /**
  * Provides an interface for asynchronously reading high-frequency measurements to a set of queues.
  *
- * <p>This version includes an overload for Spark signals, which checks for errors to ensure that
- * all measurements in the sample are valid.
+ * <p>Spark signals are checked for REV errors, and generic signals may provide their own validity
+ * check, to ensure that all measurements in a sample are valid.
  */
 public class SparkOdometryThread {
   private final List<SparkBase> sparks = new ArrayList<>();
   private final List<DoubleSupplier> sparkSignals = new ArrayList<>();
   private final List<DoubleSupplier> genericSignals = new ArrayList<>();
+  private final List<BooleanSupplier> genericValidityChecks = new ArrayList<>();
   private final List<Queue<Double>> sparkQueues = new ArrayList<>();
   private final List<Queue<Double>> genericQueues = new ArrayList<>();
   private final List<Queue<Double>> timestampQueues = new ArrayList<>();
@@ -67,10 +69,18 @@ public class SparkOdometryThread {
 
   /** Registers a generic signal to be read from the thread. */
   public Queue<Double> registerSignal(DoubleSupplier signal) {
+    return registerSignal(signal, () -> true);
+  }
+
+  /**
+   * Registers a generic signal with a check that prevents invalid samples from entering odometry.
+   */
+  public Queue<Double> registerSignal(DoubleSupplier signal, BooleanSupplier isValid) {
     Queue<Double> queue = new ArrayBlockingQueue<>(20);
     Drive.odometryLock.lock();
     try {
       genericSignals.add(signal);
+      genericValidityChecks.add(isValid);
       genericQueues.add(queue);
     } finally {
       Drive.odometryLock.unlock();
@@ -104,6 +114,14 @@ public class SparkOdometryThread {
         sparkValues[i] = sparkSignals.get(i).getAsDouble();
         if (sparks.get(i).getLastError() != REVLibError.kOk) {
           isValid = false;
+        }
+      }
+
+      // Check validity for generic (e.g. CTRE CANcoder) signals as well.
+      for (BooleanSupplier validityCheck : genericValidityChecks) {
+        if (!validityCheck.getAsBoolean()) {
+          isValid = false;
+          break;
         }
       }
 

@@ -10,7 +10,12 @@ package frc.robot.subsystems.drive;
 import static frc.robot.subsystems.drive.DriveConstants.*;
 import static frc.robot.util.SparkUtil.*;
 
-import com.revrobotics.AbsoluteEncoder;
+import com.ctre.phoenix6.BaseStatusSignal;
+import com.ctre.phoenix6.StatusCode;
+import com.ctre.phoenix6.StatusSignal;
+import com.ctre.phoenix6.configs.CANcoderConfiguration;
+import com.ctre.phoenix6.hardware.CANcoder;
+import com.ctre.phoenix6.signals.SensorDirectionValue;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
@@ -25,14 +30,15 @@ import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
 import edu.wpi.first.math.MathUtil;
+import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.filter.Debouncer;
 import edu.wpi.first.math.geometry.Rotation2d;
 import java.util.Queue;
 import java.util.function.DoubleSupplier;
 
 /**
- * Module IO implementation for Spark Flex drive motor controller, Spark Max turn motor controller,
- * and duty cycle absolute encoder.
+ * Module IO implementation for Spark drive and turn motor controllers with a CTRE CANcoder steering
+ * encoder.
  */
 public class ModuleIOSpark implements ModuleIO {
   private final Rotation2d zeroRotation;
@@ -41,11 +47,14 @@ public class ModuleIOSpark implements ModuleIO {
   private final SparkBase driveSpark;
   private final SparkBase turnSpark;
   private final RelativeEncoder driveEncoder;
-  private final AbsoluteEncoder turnEncoder;
+  private final CANcoder turnEncoder;
+  private final StatusSignal<?> turnEncoderPositionSignal;
+  private final StatusSignal<?> turnEncoderVelocitySignal;
 
   // Closed loop controllers
   private final SparkClosedLoopController driveController;
-  private final SparkClosedLoopController turnController;
+  private final PIDController turnController;
+  private double turnPositionRad = 0.0;
 
   // Queue inputs from odometry thread
   private final Queue<Double> timestampQueue;
@@ -88,9 +97,36 @@ public class ModuleIOSpark implements ModuleIO {
             },
             MotorType.kBrushless);
     driveEncoder = driveSpark.getEncoder();
-    turnEncoder = turnSpark.getAbsoluteEncoder();
+    turnEncoder =
+        new CANcoder(
+            switch (module) {
+              case 0 -> frontLeftEncoderCanId;
+              case 1 -> frontRightEncoderCanId;
+              case 2 -> backLeftEncoderCanId;
+              case 3 -> backRightEncoderCanId;
+              default -> 0;
+            });
     driveController = driveSpark.getClosedLoopController();
-    turnController = turnSpark.getClosedLoopController();
+
+    // Configure the CTRE CANcoder to report the same rotation direction as the old Spark encoder.
+    var encoderConfig = new CANcoderConfiguration();
+    encoderConfig.MagnetSensor.SensorDirection =
+        turnEncoderInverted
+            ? SensorDirectionValue.Clockwise_Positive
+            : SensorDirectionValue.CounterClockwise_Positive;
+    encoderConfig.MagnetSensor.AbsoluteSensorDiscontinuityPoint = 1.0;
+    turnEncoder.getConfigurator().apply(encoderConfig);
+
+    turnEncoderPositionSignal = turnEncoder.getAbsolutePosition();
+    turnEncoderVelocitySignal = turnEncoder.getVelocity();
+    turnEncoderPositionSignal.setUpdateFrequency(odometryFrequency);
+    turnEncoderVelocitySignal.setUpdateFrequency(50.0);
+    turnEncoder.optimizeBusUtilization();
+
+    // The Spark cannot use a CANcoder as its onboard feedback sensor, so run the steering PID
+    // on the roboRIO using the CANcoder's absolute angle.
+    turnController = new PIDController(turnKp, 0.0, turnKd);
+    turnController.enableContinuousInput(turnPIDMinInput, turnPIDMaxInput);
 
     // Configure drive motor
     var driveConfig = new SparkMaxConfig();
@@ -132,27 +168,7 @@ public class ModuleIOSpark implements ModuleIO {
         .idleMode(IdleMode.kBrake)
         .smartCurrentLimit(turnMotorCurrentLimit)
         .voltageCompensation(12.0);
-    turnConfig
-        .absoluteEncoder
-        .inverted(turnEncoderInverted)
-        .positionConversionFactor(turnEncoderPositionFactor)
-        .velocityConversionFactor(turnEncoderVelocityFactor)
-        .averageDepth(2);
-    turnConfig
-        .closedLoop
-        .feedbackSensor(FeedbackSensor.kAbsoluteEncoder)
-        .positionWrappingEnabled(true)
-        .positionWrappingInputRange(turnPIDMinInput, turnPIDMaxInput)
-        .pid(turnKp, 0.0, turnKd);
-    turnConfig
-        .signals
-        .absoluteEncoderPositionAlwaysOn(true)
-        .absoluteEncoderPositionPeriodMs((int) (1000.0 / odometryFrequency))
-        .absoluteEncoderVelocityAlwaysOn(true)
-        .absoluteEncoderVelocityPeriodMs(20)
-        .appliedOutputPeriodMs(20)
-        .busVoltagePeriodMs(20)
-        .outputCurrentPeriodMs(20);
+    turnConfig.signals.appliedOutputPeriodMs(20).busVoltagePeriodMs(20).outputCurrentPeriodMs(20);
     tryUntilOk(
         turnSpark,
         5,
@@ -164,8 +180,14 @@ public class ModuleIOSpark implements ModuleIO {
     timestampQueue = SparkOdometryThread.getInstance().makeTimestampQueue();
     drivePositionQueue =
         SparkOdometryThread.getInstance().registerSignal(driveSpark, driveEncoder::getPosition);
+    var turnEncoderPositionSignalClone = turnEncoderPositionSignal.clone();
     turnPositionQueue =
-        SparkOdometryThread.getInstance().registerSignal(turnSpark, turnEncoder::getPosition);
+        SparkOdometryThread.getInstance()
+            .registerSignal(
+                turnEncoderPositionSignalClone::getValueAsDouble,
+                () ->
+                    turnEncoderPositionSignalClone.refresh().getStatus().equals(StatusCode.OK)
+                        && turnEncoder.isConnected());
   }
 
   @Override
@@ -183,17 +205,23 @@ public class ModuleIOSpark implements ModuleIO {
 
     // Update turn inputs
     sparkStickyFault = false;
-    ifOk(
-        turnSpark,
-        turnEncoder::getPosition,
-        (value) -> inputs.turnPosition = new Rotation2d(value).minus(zeroRotation));
-    ifOk(turnSpark, turnEncoder::getVelocity, (value) -> inputs.turnVelocityRadPerSec = value);
+    boolean turnEncoderConnected =
+        BaseStatusSignal.refreshAll(turnEncoderPositionSignal, turnEncoderVelocitySignal)
+                .equals(StatusCode.OK)
+            && turnEncoder.isConnected();
+    double turnEncoderRotations = turnEncoderPositionSignal.getValueAsDouble();
+    turnPositionRad =
+        MathUtil.inputModulus(
+            turnEncoderRotations * 2.0 * Math.PI, turnPIDMinInput, turnPIDMaxInput);
+    inputs.turnPosition = new Rotation2d(turnEncoderRotations * 2.0 * Math.PI).minus(zeroRotation);
+    inputs.turnVelocityRadPerSec = turnEncoderVelocitySignal.getValueAsDouble() * 2.0 * Math.PI;
     ifOk(
         turnSpark,
         new DoubleSupplier[] {turnSpark::getAppliedOutput, turnSpark::getBusVoltage},
         (values) -> inputs.turnAppliedVolts = values[0] * values[1]);
     ifOk(turnSpark, turnSpark::getOutputCurrent, (value) -> inputs.turnCurrentAmps = value);
-    inputs.turnConnected = turnConnectedDebounce.calculate(!sparkStickyFault);
+    inputs.turnConnected =
+        turnConnectedDebounce.calculate(!sparkStickyFault && turnEncoderConnected);
 
     // Update odometry inputs
     inputs.odometryTimestamps =
@@ -202,7 +230,7 @@ public class ModuleIOSpark implements ModuleIO {
         drivePositionQueue.stream().mapToDouble((Double value) -> value).toArray();
     inputs.odometryTurnPositions =
         turnPositionQueue.stream()
-            .map((Double value) -> new Rotation2d(value).minus(zeroRotation))
+            .map((Double value) -> new Rotation2d(value * 2.0 * Math.PI).minus(zeroRotation))
             .toArray(Rotation2d[]::new);
     timestampQueue.clear();
     drivePositionQueue.clear();
@@ -216,6 +244,7 @@ public class ModuleIOSpark implements ModuleIO {
 
   @Override
   public void setTurnOpenLoop(double output) {
+    turnController.reset();
     turnSpark.setVoltage(output);
   }
 
@@ -235,6 +264,6 @@ public class ModuleIOSpark implements ModuleIO {
     double setpoint =
         MathUtil.inputModulus(
             rotation.plus(zeroRotation).getRadians(), turnPIDMinInput, turnPIDMaxInput);
-    turnController.setSetpoint(setpoint, ControlType.kPosition);
+    turnSpark.set(MathUtil.clamp(turnController.calculate(turnPositionRad, setpoint), -1.0, 1.0));
   }
 }
