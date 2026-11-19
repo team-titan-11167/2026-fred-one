@@ -15,10 +15,10 @@ import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.util.Units;
 
 public class DriveConstants {
-  public static final double maxSpeedMetersPerSec = 4.8;
+  public static final double maxSpeedMetersPerSec = 0.5;
   public static final double odometryFrequency = 100.0; // Hz
-  public static final double trackWidth = Units.inchesToMeters(26.5);
-  public static final double wheelBase = Units.inchesToMeters(26.5);
+  public static final double trackWidth = Units.inchesToMeters(24.5);
+  public static final double wheelBase = Units.inchesToMeters(24.5);
   public static final double driveBaseRadius = Math.hypot(trackWidth / 2.0, wheelBase / 2.0);
   public static final Translation2d[] moduleTranslations =
       new Translation2d[] {
@@ -35,7 +35,7 @@ public class DriveConstants {
   public static final Rotation2d backRightZeroRotation = new Rotation2d(0.0);
 
   // Device CAN IDs
-  public static final int pigeonCanId = 255;
+  public static final int pigeonCanId = 0;
 
   public static final int frontLeftDriveCanId = 7; // Checked on F.R.E.D.
   public static final int backLeftDriveCanId = 1; // Checked on F.R.E.D.
@@ -44,12 +44,17 @@ public class DriveConstants {
 
   public static final int frontLeftTurnCanId = 8; // Checked on F.R.E.D.
   public static final int backLeftTurnCanId = 2; // Checked on F.R.E.D.
-  public static final int frontRightTurnCanId = 8; // Checked on F.R.E.D.
+  public static final int frontRightTurnCanId = 6; // Checked on F.R.E.D.
   public static final int backRightTurnCanId = 4; // Checked on F.R.E.D.
+
+  public static final int frontLeftEncoderCanId = 19; // Checked on F.R.E.D.
+  public static final int backLeftEncoderCanId = 23; // Checked on F.R.E.D.
+  public static final int frontRightEncoderCanId = 20; // Checked on F.R.E.D.
+  public static final int backRightEncoderCanId = 21; // Checked on F.R.E.D.
 
   // Drive motor configuration
   public static final int driveMotorCurrentLimit = 50;
-  public static final double wheelRadiusMeters = Units.inchesToMeters(1.5);
+  public static final double wheelRadiusMeters = Units.inchesToMeters(2);
   public static final double driveMotorReduction =
       (45.0 * 38.0) / (11.0 * 15.0); // X2i with 11 pinion teeth
   // and 38 spur teeth
