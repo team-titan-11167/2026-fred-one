@@ -28,11 +28,11 @@ public class DriveConstants {
         new Translation2d(-trackWidth / 2.0, -wheelBase / 2.0)
       };
 
-  // Zeroed rotation values for each module, see setup instructions
-  public static final Rotation2d frontLeftZeroRotation = new Rotation2d(0.0);
-  public static final Rotation2d frontRightZeroRotation = new Rotation2d(0.0);
-  public static final Rotation2d backLeftZeroRotation = new Rotation2d(0.0);
-  public static final Rotation2d backRightZeroRotation = new Rotation2d(0.0);
+  // Zeroed rotation values for each module (set on F.R.E.D. as of Dec 9th.)
+  public static final Rotation2d frontLeftZeroRotation = new Rotation2d(-2.62);
+  public static final Rotation2d frontRightZeroRotation = new Rotation2d(2.00);
+  public static final Rotation2d backLeftZeroRotation = new Rotation2d(-2.53);
+  public static final Rotation2d backRightZeroRotation = new Rotation2d(3.08);
 
   // Device CAN IDs
   public static final int pigeonCanId = 0;
@@ -88,7 +88,7 @@ public class DriveConstants {
   public static final boolean turnEncoderInverted = false;
 
   // Turn PID configuration
-  public static final double turnKp = 2.0;
+  public static final double turnKp = 0.01;
   public static final double turnKd = 0.0;
   public static final double turnSimP = 8.0;
   public static final double turnSimD = 0.0;
@@ -111,4 +111,7 @@ public class DriveConstants {
               driveMotorCurrentLimit,
               1),
           moduleTranslations);
+    
+    // Fix wheel slop
+    public static final double STEER_DEADBAND_DEGREES = 1.5;
 }
