@@ -111,7 +111,7 @@ public class DriveConstants {
               driveMotorCurrentLimit,
               1),
           moduleTranslations);
-    
-    // Fix wheel slop
-    public static final double STEER_DEADBAND_DEGREES = 1.5;
+
+  // Fix wheel slop
+  public static final double STEER_DEADBAND_DEGREES = 1.5;
 }

@@ -25,6 +25,12 @@ public class Module {
   private final Alert turnDisconnectedAlert;
   private SwerveModulePosition[] odometryPositions = new SwerveModulePosition[] {};
 
+  private static final double turnStopThresholdRad = Math.toRadians(12.0);
+
+  private static final double turnRestartThresholdRad = Math.toRadians(20.0);
+
+  private boolean turnControllerActive = true;
+
   public Module(ModuleIO io, int index) {
     this.io = io;
     this.index = index;
@@ -55,15 +61,48 @@ public class Module {
     turnDisconnectedAlert.set(!inputs.turnConnected);
   }
 
-  /** Runs the module with the specified setpoint state. Mutates the state to optimize it. */
   public void runSetpoint(SwerveModuleState state) {
     // Optimize velocity setpoint
     state.optimize(getAngle());
     state.cosineScale(inputs.turnPosition);
 
-    // Apply setpoints
+    // Calculate shortest angular error
+    double turnErrorRad = state.angle.minus(getAngle()).getRadians();
+
+    double absErrorRad = Math.abs(turnErrorRad);
+
+    // Hysteresis
+    if (turnControllerActive) {
+      if (absErrorRad <= turnStopThresholdRad) {
+        turnControllerActive = false;
+      }
+    } else {
+      if (absErrorRad >= turnRestartThresholdRad) {
+        turnControllerActive = true;
+      }
+    }
+
+    // Apply drive setpoint as usual
     io.setDriveVelocity(state.speedMetersPerSecond / wheelRadiusMeters);
-    io.setTurnPosition(state.angle);
+
+    // Apply steering setpoint only when needed
+    if (turnControllerActive) {
+      io.setTurnPosition(state.angle);
+    } else {
+      io.setTurnOpenLoop(0.0);
+    }
+
+    // Log deadband behavior
+    Logger.recordOutput("Drive/Module" + index + "/TurnControllerActive", turnControllerActive);
+
+    Logger.recordOutput("Drive/Module" + index + "/TurnErrorDegrees", Math.toDegrees(turnErrorRad));
+
+    Logger.recordOutput("Drive/Module" + index + "/StateAngleDegrees", state.angle.getDegrees());
+
+    Logger.recordOutput("Drive/Module" + index + "/getAngleResultDegrees", getAngle().getDegrees());
+
+    Logger.recordOutput(
+        "Drive/Module" + index + "/TurnErrorAbsoluteDegrees", Math.toDegrees(absErrorRad));
   }
 
   /** Runs the module with the specified output while controlling to zero degrees. */
