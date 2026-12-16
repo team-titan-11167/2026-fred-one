@@ -88,7 +88,7 @@ public class Drive extends SubsystemBase {
         this::getPose,
         this::setPose,
         this::getChassisSpeeds,
-        this::runVelocity,
+        (ChassisSpeeds speeds) -> runVelocity(speeds, false),
         new PPHolonomicDriveController(
             new PIDConstants(5.0, 0.0, 0.0), new PIDConstants(5.0, 0.0, 0.0)),
         ppConfig,
@@ -181,6 +181,10 @@ public class Drive extends SubsystemBase {
    * @param speeds Speeds in meters/sec
    */
   public void runVelocity(ChassisSpeeds speeds) {
+    runVelocity(speeds, false);
+  }
+
+  private void runVelocity(ChassisSpeeds speeds, boolean forceAngle) {
     // Calculate module setpoints
     ChassisSpeeds discreteSpeeds = ChassisSpeeds.discretize(speeds, 0.02);
     SwerveModuleState[] setpointStates = kinematics.toSwerveModuleStates(discreteSpeeds);
@@ -192,7 +196,7 @@ public class Drive extends SubsystemBase {
 
     // Send setpoints to modules
     for (int i = 0; i < 4; i++) {
-      modules[i].runSetpoint(setpointStates[i]);
+      modules[i].runSetpoint(setpointStates[i], forceAngle);
     }
 
     // Log optimized setpoints (runSetpoint mutates each state)
@@ -221,7 +225,7 @@ public class Drive extends SubsystemBase {
       headings[i] = moduleTranslations[i].getAngle();
     }
     kinematics.resetHeadings(headings);
-    stop();
+    runVelocity(new ChassisSpeeds(), true);
   }
 
   /** Returns a command to run a quasistatic test in the specified direction. */

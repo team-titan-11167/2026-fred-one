@@ -31,6 +31,16 @@ public class Module {
 
   private boolean turnControllerActive = true;
 
+  // Prevent optimization from rapidly switching around 90 degrees
+  private static final double optimizeEnterRad = Math.toRadians(95.0);
+  private static final double optimizeExitRad = Math.toRadians(85.0);
+
+  // Hold steering angle when stationary
+  private static final double stoppedSpeedThreshold = 0.01; // m/s
+
+  private boolean driveReversed = false;
+  private Rotation2d lastSteeringAngle = null;
+
   public Module(ModuleIO io, int index) {
     this.io = io;
     this.index = index;
@@ -61,10 +71,58 @@ public class Module {
     turnDisconnectedAlert.set(!inputs.turnConnected);
   }
 
-  public void runSetpoint(SwerveModuleState state) {
-    // Optimize velocity setpoint
-    state.optimize(getAngle());
-    state.cosineScale(inputs.turnPosition);
+  public void runSetpoint(SwerveModuleState state, boolean forceAngle) {
+    Rotation2d currentAngle = getAngle();
+
+    // Initialize to the actual module position
+    if (lastSteeringAngle == null) {
+      lastSteeringAngle = currentAngle;
+    }
+
+    // Hold the previous steering target when stationary
+    if (Math.abs(state.speedMetersPerSecond) < stoppedSpeedThreshold && !forceAngle) {
+
+      state.speedMetersPerSecond = 0.0;
+      state.angle = lastSteeringAngle;
+
+    } else {
+
+      // Calculate error BEFORE optimization
+      double rawErrorRad = Math.abs(state.angle.minus(currentAngle).getRadians());
+
+      // Optimization hysteresis
+      if (driveReversed) {
+        if (rawErrorRad < optimizeExitRad) {
+          driveReversed = false;
+        }
+      } else {
+        if (rawErrorRad > optimizeEnterRad) {
+          driveReversed = true;
+        }
+      }
+
+      // Apply optimization
+      if (driveReversed) {
+        state.angle = state.angle.plus(Rotation2d.kPi);
+        state.speedMetersPerSecond = -1.0;
+      }
+
+      // Remember the optimized steering target
+      lastSteeringAngle = state.angle;
+
+      // Cosine compensation, preventing unintended speed reversal
+      double cosine = state.angle.minus(currentAngle).getCos();
+      state.speedMetersPerSecond = Math.max(0.0, cosine);
+    }
+
+    // Additional diagnostic logging
+    Logger.recordOutput("Drive/Module" + index + "/DriveReversed", driveReversed);
+
+    Logger.recordOutput(
+        "Drive/Module" + index + "/HoldingAngle",
+        !forceAngle
+            && Math.abs(state.speedMetersPerSecond) == 0.0
+            && state.angle == lastSteeringAngle);
 
     // Calculate shortest angular error
     double turnErrorRad = state.angle.minus(getAngle()).getRadians();
