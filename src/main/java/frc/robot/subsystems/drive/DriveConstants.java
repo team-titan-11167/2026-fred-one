@@ -28,11 +28,11 @@ public class DriveConstants {
         new Translation2d(-trackWidth / 2.0, -wheelBase / 2.0)
       };
 
-  // Zeroed rotation values for each module (set on F.R.E.D. as of Dec 9th.)
-  public static final Rotation2d frontLeftZeroRotation = new Rotation2d(-2.62);
-  public static final Rotation2d frontRightZeroRotation = new Rotation2d(2.00);
-  public static final Rotation2d backLeftZeroRotation = new Rotation2d(-2.53);
-  public static final Rotation2d backRightZeroRotation = new Rotation2d(3.08);
+  // Zeroed rotation values for each module (set on F.R.E.D. as of Dec 16th.)
+  public static final Rotation2d frontLeftZeroRotation = new Rotation2d(-2.60); // Module 0
+  public static final Rotation2d frontRightZeroRotation = new Rotation2d(-2.00); // Module 1
+  public static final Rotation2d backLeftZeroRotation = new Rotation2d(-1.21); // Module 2
+  public static final Rotation2d backRightZeroRotation = new Rotation2d(3.07); // Module 3
 
   // Device CAN IDs
   public static final int pigeonCanId = 0;
