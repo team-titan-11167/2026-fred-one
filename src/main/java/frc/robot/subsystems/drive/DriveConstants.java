@@ -79,7 +79,7 @@ public class DriveConstants {
   public static final double driveSimKv = 0.0789;
 
   // Turn motor configuration
-  public static final boolean turnInverted = false;
+  public static final boolean turnInverted = true;
   public static final int turnMotorCurrentLimit = 20;
   public static final double turnMotorReduction = 9424.0 / 203.0;
   public static final DCMotor turnGearbox = DCMotor.getNEO(1);
@@ -88,7 +88,7 @@ public class DriveConstants {
   public static final boolean turnEncoderInverted = false;
 
   // Turn PID configuration
-  public static final double turnKp = 0.01;
+  public static final double turnKp = 0.1;
   public static final double turnKd = 0.0;
   public static final double turnSimP = 8.0;
   public static final double turnSimD = 0.0;

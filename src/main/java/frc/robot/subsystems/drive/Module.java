@@ -25,9 +25,9 @@ public class Module {
   private final Alert turnDisconnectedAlert;
   private SwerveModulePosition[] odometryPositions = new SwerveModulePosition[] {};
 
-  private static final double turnStopThresholdRad = Math.toRadians(12.0);
+  private static final double turnStopThresholdRad = Math.toRadians(2.0);
 
-  private static final double turnRestartThresholdRad = Math.toRadians(20.0);
+  private static final double turnRestartThresholdRad = Math.toRadians(4.0);
 
   private boolean turnControllerActive = true;
 
@@ -104,7 +104,7 @@ public class Module {
       // Apply optimization
       if (driveReversed) {
         state.angle = state.angle.plus(Rotation2d.kPi);
-        state.speedMetersPerSecond = -1.0;
+        state.speedMetersPerSecond *= -1.0;
       }
 
       // Remember the optimized steering target
@@ -112,7 +112,7 @@ public class Module {
 
       // Cosine compensation, preventing unintended speed reversal
       double cosine = state.angle.minus(currentAngle).getCos();
-      state.speedMetersPerSecond = Math.max(0.0, cosine);
+      state.speedMetersPerSecond *= Math.max(0.0, cosine);
     }
 
     // Additional diagnostic logging
